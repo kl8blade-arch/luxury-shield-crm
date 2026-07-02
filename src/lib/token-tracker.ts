@@ -96,7 +96,7 @@ export async function callAI(options: AICallOptions): Promise<AIResponse> {
     }
   }
 
-  console.log(`[TOKEN-TRACKER] Final API key being used (length: ${apiKey.length}), starts with: ${apiKey.substring(0, 10)}...`)
+  console.log(`[TOKEN-TRACKER] Final API key selected (length: ${apiKey.length}, source: ${apiKey === platformKey ? 'platform' : 'agent'})`)
 
   // 2.5. Check for active fine-tuned model (for sophia_whatsapp calls)
   let activeModel = model
