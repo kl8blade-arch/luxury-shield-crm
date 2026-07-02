@@ -12,7 +12,10 @@ export interface RateLimitResult {
   retryAfterSeconds?: number
 }
 
-const ADMIN_ID = 'ee0389f9-6506-4a48-a6f0-6281ade670b9'
+const ADMIN_ID = process.env.MASTER_AGENT_ID || ''
+if (!ADMIN_ID) {
+  console.error('[rate-limiter] MASTER_AGENT_ID env var is not set')
+}
 
 function getCachedAgent(agentId: string) {
   const cached = rateLimitCache.get(agentId)
@@ -26,7 +29,7 @@ function setCachedAgent(agentId: string, data: any) {
 
 export async function checkRateLimit(agentId: string, estimatedTokens: number = 1000): Promise<RateLimitResult> {
   // Admin always allowed
-  if (agentId === ADMIN_ID) return { allowed: true }
+  if (ADMIN_ID && agentId === ADMIN_ID) return { allowed: true }
 
   // Check cache first
   let agent = getCachedAgent(agentId)

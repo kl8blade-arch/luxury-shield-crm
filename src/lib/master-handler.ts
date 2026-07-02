@@ -4,11 +4,19 @@ const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env
 
 // Master phone from env — must be full E.164 digits (e.g. "17869435656"). No fallback.
 const MASTER_CLEAN = (process.env.MASTER_PHONE || '').replace(/\D/g, '')
+const MASTER_AGENT_ID = process.env.MASTER_AGENT_ID || ''
+const MASTER_ACCOUNT_ID = process.env.MASTER_ACCOUNT_ID || ''
+
+// Startup validation — log missing critical envs (do not throw; some routes may not need master)
 if (!MASTER_CLEAN) {
   console.error('[master-handler] MASTER_PHONE env var is not set — master detection will always return false')
 }
-const MASTER_AGENT_ID = 'ee0389f9-6506-4a48-a6f0-6281ade670b9'
-const MASTER_ACCOUNT_ID = '5cca06c8-e3eb-4b3a-a874-d012874f67a8'
+if (!MASTER_AGENT_ID) {
+  console.error('[master-handler] MASTER_AGENT_ID env var is not set')
+}
+if (!MASTER_ACCOUNT_ID) {
+  console.error('[master-handler] MASTER_ACCOUNT_ID env var is not set')
+}
 
 // Exact-match only. The previous last-10-digit fallback allowed any 11+ digit number
 // ending in the master suffix to unlock god-mode — spoof-prone even with a signed webhook.

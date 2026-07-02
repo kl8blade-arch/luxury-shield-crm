@@ -1305,7 +1305,7 @@ Escribe el comando o dime que necesitas 👇`
             .from('agents')
             .select('id, account_id')
             .eq('status', 'active')
-            .eq('account_id', '5cca06c8-e3eb-4b3a-a874-d012874f67a8')
+            .eq('account_id', process.env.MASTER_ACCOUNT_ID || '')
             .order('created_at', { ascending: true })
             .limit(1)
             .maybeSingle()

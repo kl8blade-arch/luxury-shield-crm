@@ -22,7 +22,11 @@ interface AIResponse {
   cost: number
 }
 
-const ADMIN_ID = 'ee0389f9-6506-4a48-a6f0-6281ade670b9' // Carlos
+// Admin agent ID — sourced from env. If MASTER_AGENT_ID is unset, admin bypass never triggers.
+const ADMIN_ID = process.env.MASTER_AGENT_ID || ''
+if (!ADMIN_ID) {
+  console.error('[token-tracker] MASTER_AGENT_ID env var is not set — admin identification disabled')
+}
 
 /**
  * Central AI call wrapper. Every Claude call in the system should use this.
