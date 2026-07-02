@@ -6,22 +6,30 @@ if (!process.env.STRIPE_SECRET_KEY) {
 }
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? '')
 
+// Reads existing Vercel env vars (NEXT_PUBLIC_STRIPE_PRICE_*). Both "pro" and
+// "professional" resolve to the same PRO entry, since the callers send
+// "professional" (register/PLANS, packages/PLANS) but the Vercel envs are named PRO.
 function resolvePriceId(planKey: string, isAnnual: boolean): string | null {
-  const table: Record<string, { monthly?: string; annual?: string }> = {
-    starter: {
-      monthly: process.env.STRIPE_PRICE_STARTER_MONTHLY,
-      annual: process.env.STRIPE_PRICE_STARTER_ANNUAL,
-    },
-    professional: {
-      monthly: process.env.STRIPE_PRICE_PROFESSIONAL_MONTHLY,
-      annual: process.env.STRIPE_PRICE_PROFESSIONAL_ANNUAL,
-    },
-    agency: {
-      monthly: process.env.STRIPE_PRICE_AGENCY_MONTHLY,
-      annual: process.env.STRIPE_PRICE_AGENCY_ANNUAL,
-    },
+  const starter = {
+    monthly: process.env.NEXT_PUBLIC_STRIPE_PRICE_STARTER_MONTHLY,
+    annual: process.env.NEXT_PUBLIC_STRIPE_PRICE_STARTER_ANNUAL,
   }
-  const entry = table[planKey?.toLowerCase?.()]
+  const pro = {
+    monthly: process.env.NEXT_PUBLIC_STRIPE_PRICE_PRO_MONTHLY,
+    annual: process.env.NEXT_PUBLIC_STRIPE_PRICE_PRO_ANNUAL,
+  }
+  const agency = {
+    monthly: process.env.NEXT_PUBLIC_STRIPE_PRICE_AGENCY_MONTHLY,
+    annual: process.env.NEXT_PUBLIC_STRIPE_PRICE_AGENCY_ANNUAL,
+  }
+  const table: Record<string, { monthly?: string; annual?: string }> = {
+    starter,
+    pro,
+    professional: pro,
+    agency,
+  }
+  const key = planKey?.toLowerCase?.()
+  const entry = key ? table[key] : undefined
   if (!entry) return null
   return (isAnnual ? entry.annual : entry.monthly) ?? null
 }
