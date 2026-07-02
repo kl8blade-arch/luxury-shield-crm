@@ -993,10 +993,10 @@ Escribe el comando o dime que necesitas 👇`
 
     // ══════════════════════════════════════════════
     // MASTER DETECTION — Carlos trains Sophia via WhatsApp
+    // Uses centralized isMaster() from master-handler (exact E.164 match, no suffix fallback)
     // ══════════════════════════════════════════════
-    const MASTER_NUM = '17869435656'
-    const fromDigits = from.replace(/\D/g, '')
-    if (fromDigits === MASTER_NUM || fromDigits.endsWith(MASTER_NUM.slice(-10))) {
+    const { isMaster: checkIsMaster } = await import('@/lib/master-handler')
+    if (checkIsMaster(from)) {
       console.log(`[MASTER] Message from master — body: "${body}" | media: ${mediaUrl ? 'yes' : 'no'} | type: ${mediaType} | numMedia: ${numMedia}`)
 
       // Transcribe audio if needed

@@ -1,13 +1,21 @@
 import { createClient } from '@supabase/supabase-js'
 
 const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
-const MASTER_CLEAN = '17869435656'
+
+// Master phone from env — must be full E.164 digits (e.g. "17869435656"). No fallback.
+const MASTER_CLEAN = (process.env.MASTER_PHONE || '').replace(/\D/g, '')
+if (!MASTER_CLEAN) {
+  console.error('[master-handler] MASTER_PHONE env var is not set — master detection will always return false')
+}
 const MASTER_AGENT_ID = 'ee0389f9-6506-4a48-a6f0-6281ade670b9'
 const MASTER_ACCOUNT_ID = '5cca06c8-e3eb-4b3a-a874-d012874f67a8'
 
+// Exact-match only. The previous last-10-digit fallback allowed any 11+ digit number
+// ending in the master suffix to unlock god-mode — spoof-prone even with a signed webhook.
 export function isMaster(phone: string): boolean {
+  if (!MASTER_CLEAN) return false
   const clean = phone.replace(/\D/g, '')
-  return clean === MASTER_CLEAN || clean.endsWith(MASTER_CLEAN.slice(-10))
+  return clean === MASTER_CLEAN
 }
 
 async function callClaude(system: string, user: string, model = 'claude-haiku-4-5-20251001', maxTokens = 800): Promise<string> {
