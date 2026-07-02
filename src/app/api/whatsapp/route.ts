@@ -1,5 +1,6 @@
 // Sophia v3 — Luxury Shield CRM — Updated 2026-03-27
 import { NextRequest, NextResponse } from 'next/server'
+import { waitUntil } from '@vercel/functions'
 import { createClient } from '@supabase/supabase-js'
 import { loadSophiaContext, buildClaudeMessages } from '@/lib/sophia-context'
 import { getRelevantKnowledge } from '@/lib/sophia-knowledge'
@@ -825,13 +826,13 @@ export async function POST(req: NextRequest) {
       accountSid,
     })
 
-    // If running on Vercel, use waitUntil to ensure background work completes
-    if ((globalThis as any).waitUntil) {
-      (globalThis as any).waitUntil(processingPromise)
-    } else {
-      // Fallback: just let it run in background without waiting
+    // Vercel keeps the function container alive until this promise settles.
+    // Prior code checked (globalThis as any).waitUntil — that global is never
+    // set, so it always fell through to a bare .catch() and Vercel could freeze
+    // the container before processIncomingMessage finished, leaving Sophia mute.
+    waitUntil(
       processingPromise.catch(err => console.error('[WEBHOOK] Background error:', err))
-    }
+    )
 
     return xmlResponse
 
