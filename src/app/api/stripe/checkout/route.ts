@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
-import Stripe from 'stripe'
+import type Stripe from 'stripe'
 
-if (!process.env.STRIPE_SECRET_KEY) {
-  console.error('[Stripe Checkout] STRIPE_SECRET_KEY is not set')
+// Lazy-init: the Stripe constructor throws when the secret is empty, which
+// breaks Preview builds where STRIPE_SECRET_KEY only lives in Production.
+// Constructing inside the handler defers the check to runtime.
+async function getStripe(): Promise<Stripe> {
+  const key = process.env.STRIPE_SECRET_KEY
+  if (!key) throw new Error('STRIPE_SECRET_KEY not set')
+  const { default: StripeCtor } = await import('stripe')
+  return new StripeCtor(key)
 }
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? '')
 
 // Reads existing Vercel env vars (NEXT_PUBLIC_STRIPE_PRICE_*). Both "pro" and
 // "professional" resolve to the same PRO entry, since the callers send
@@ -62,6 +67,14 @@ export async function POST(request: NextRequest) {
 
     if (!process.env.NEXT_PUBLIC_APP_URL) {
       return NextResponse.json({ error: 'Server misconfigured: NEXT_PUBLIC_APP_URL not set' }, { status: 500 })
+    }
+
+    let stripe: Stripe
+    try {
+      stripe = await getStripe()
+    } catch (e: any) {
+      console.error('[Stripe Checkout] init failed:', e?.message)
+      return NextResponse.json({ error: 'Stripe not configured in this environment' }, { status: 500 })
     }
 
     const session = await stripe.checkout.sessions.create({

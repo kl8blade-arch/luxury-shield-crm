@@ -1,17 +1,39 @@
 import { NextRequest, NextResponse } from 'next/server'
-import Stripe from 'stripe'
+import type Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
+// Lazy-init: STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET only exist in Production.
+// Constructing the client at module load breaks Preview builds.
+async function getStripe(): Promise<Stripe> {
+  const key = process.env.STRIPE_SECRET_KEY
+  if (!key) throw new Error('STRIPE_SECRET_KEY not set')
+  const { default: StripeCtor } = await import('stripe')
+  return new StripeCtor(key)
+}
+
 const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
 
 export async function POST(request: NextRequest) {
   const body = await request.text()
   const sig = request.headers.get('stripe-signature')!
 
+  let stripe: Stripe
+  try {
+    stripe = await getStripe()
+  } catch (e: any) {
+    console.error('[STRIPE] init failed:', e?.message)
+    return NextResponse.json({ error: 'Stripe not configured in this environment' }, { status: 500 })
+  }
+
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET
+  if (!webhookSecret) {
+    console.error('[STRIPE] STRIPE_WEBHOOK_SECRET not set')
+    return NextResponse.json({ error: 'Webhook secret not configured' }, { status: 500 })
+  }
+
   let event: Stripe.Event
   try {
-    event = stripe.webhooks.constructEvent(body, sig, process.env.STRIPE_WEBHOOK_SECRET!)
+    event = stripe.webhooks.constructEvent(body, sig, webhookSecret)
   } catch (err) {
     console.error('[STRIPE] Webhook signature failed:', err)
     return NextResponse.json({ error: 'Webhook signature failed' }, { status: 400 })
