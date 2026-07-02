@@ -28,8 +28,7 @@
     "react-dom": "19.2.4",
     "recharts": "^3.8.1",
     "stripe": "^21.0.1",
-    "twilio": "^5.13.1",
-    "xlsx": "^0.18.5"
+    "twilio": "^5.13.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
