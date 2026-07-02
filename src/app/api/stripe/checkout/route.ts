@@ -1,14 +1,59 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
+if (!process.env.STRIPE_SECRET_KEY) {
+  console.error('[Stripe Checkout] STRIPE_SECRET_KEY is not set')
+}
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? '')
+
+function resolvePriceId(planKey: string, isAnnual: boolean): string | null {
+  const table: Record<string, { monthly?: string; annual?: string }> = {
+    starter: {
+      monthly: process.env.STRIPE_PRICE_STARTER_MONTHLY,
+      annual: process.env.STRIPE_PRICE_STARTER_ANNUAL,
+    },
+    professional: {
+      monthly: process.env.STRIPE_PRICE_PROFESSIONAL_MONTHLY,
+      annual: process.env.STRIPE_PRICE_PROFESSIONAL_ANNUAL,
+    },
+    agency: {
+      monthly: process.env.STRIPE_PRICE_AGENCY_MONTHLY,
+      annual: process.env.STRIPE_PRICE_AGENCY_ANNUAL,
+    },
+  }
+  const entry = table[planKey?.toLowerCase?.()]
+  if (!entry) return null
+  return (isAnnual ? entry.annual : entry.monthly) ?? null
+}
 
 export async function POST(request: NextRequest) {
   try {
-    const { priceId, agentId, email, planName, isAnnual } = await request.json()
+    const body = await request.json().catch(() => ({} as any))
 
-    if (!priceId || !agentId || !email || !planName) {
-      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
+    const {
+      priceId: rawPriceId,
+      planName: rawPlanName,
+      packageId,
+      packageName,
+      agentId,
+      email,
+      isAnnual = false,
+    } = body
+
+    const planKey = packageId || rawPlanName
+    const planName = packageName || rawPlanName || packageId
+    const priceId = rawPriceId || (planKey ? resolvePriceId(planKey, !!isAnnual) : null)
+
+    const missing: string[] = []
+    if (!agentId) missing.push('agentId')
+    if (!planKey) missing.push('packageId|planName')
+    if (!priceId) missing.push(`priceId (no Stripe price mapped for plan="${planKey}", annual=${!!isAnnual})`)
+    if (missing.length) {
+      return NextResponse.json({ error: `Missing required fields: ${missing.join(', ')}` }, { status: 400 })
+    }
+
+    if (!process.env.NEXT_PUBLIC_APP_URL) {
+      return NextResponse.json({ error: 'Server misconfigured: NEXT_PUBLIC_APP_URL not set' }, { status: 500 })
     }
 
     const session = await stripe.checkout.sessions.create({
@@ -17,7 +62,7 @@ export async function POST(request: NextRequest) {
       line_items: [{ price: priceId, quantity: 1 }],
       success_url: `${process.env.NEXT_PUBLIC_APP_URL}/onboarding?checkout=success&plan=${planName}`,
       cancel_url: `${process.env.NEXT_PUBLIC_APP_URL}/register?checkout=cancelled`,
-      customer_email: email,
+      ...(email ? { customer_email: email } : {}),
       metadata: {
         agentId,
         planName,
