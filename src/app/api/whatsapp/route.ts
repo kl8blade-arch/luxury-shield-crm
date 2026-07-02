@@ -18,6 +18,36 @@ const TWILIO_TOKEN = process.env.TWILIO_AUTH_TOKEN!
 const TWILIO_FROM = process.env.TWILIO_WHATSAPP_FROM!
 const ADMIN_PHONE = process.env.ADMIN_WHATSAPP || '+17869435656'
 
+// ── Twilio signature validation ──
+// Verifies X-Twilio-Signature HMAC. Set TWILIO_SIGNATURE_VALIDATION=off to bypass
+// (only for local dev / integration tests — production MUST leave it on).
+function reconstructWebhookUrl(req: NextRequest): string {
+  const proto = req.headers.get('x-forwarded-proto') || 'https'
+  const host = req.headers.get('x-forwarded-host') || req.headers.get('host') || ''
+  const pathAndQuery = `${req.nextUrl.pathname}${req.nextUrl.search}`
+  const envBase = process.env.NEXT_PUBLIC_APP_URL
+  if (envBase) return `${envBase.replace(/\/$/, '')}${pathAndQuery}`
+  return `${proto}://${host}${pathAndQuery}`
+}
+
+async function validateTwilioSignature(req: NextRequest, params: Record<string, string>): Promise<boolean> {
+  const signature = req.headers.get('x-twilio-signature') || ''
+  if (!signature) return false
+  if (!TWILIO_TOKEN) {
+    console.error('[SECURITY] TWILIO_AUTH_TOKEN missing — cannot verify signature')
+    return false
+  }
+  try {
+    const twilioModule = await import('twilio')
+    const twilio: any = (twilioModule as any).default || twilioModule
+    const url = reconstructWebhookUrl(req)
+    return twilio.validateRequest(TWILIO_TOKEN, signature, url, params)
+  } catch (e: any) {
+    console.error('[SECURITY] Signature validation threw:', e?.message)
+    return false
+  }
+}
+
 // ── Send WhatsApp via Twilio using fetch (no npm module dependency) ──
 async function sendWhatsApp(to: string, body: string, fromNumber?: string) {
   const accountSid = process.env.TWILIO_ACCOUNT_SID!
@@ -750,6 +780,30 @@ export async function POST(req: NextRequest) {
     const accountSid = formData.get('AccountSid') as string || ''
 
     console.log(`[WEBHOOK] 📱 FROM: ${from} | TO: ${to} | BodyLen: ${body.length} | Media: ${numMedia > 0 ? mediaType : 'none'}`)
+
+    // ══════════════════════════════════════════════
+    // SECURITY: Validate X-Twilio-Signature (HMAC) BEFORE anything else
+    // ══════════════════════════════════════════════
+    if (process.env.TWILIO_SIGNATURE_VALIDATION !== 'off') {
+      const signatureParams: Record<string, string> = {}
+      formData.forEach((value, key) => { signatureParams[key] = value.toString() })
+      const valid = await validateTwilioSignature(req, signatureParams)
+      if (!valid) {
+        console.error(`[SECURITY] Rejected: invalid X-Twilio-Signature. From=${from} AccountSid=${accountSid.slice(0, 8)}...`)
+        try {
+          await supabase.from('tenant_security_events').insert({
+            event_type: 'invalid_webhook_signature',
+            details: {
+              from,
+              account_sid: accountSid,
+              ip: req.headers.get('x-forwarded-for') || 'unknown',
+              reason: 'hmac_mismatch',
+            },
+          })
+        } catch {}
+        return new NextResponse('Forbidden', { status: 403 })
+      }
+    }
 
     // ✅ RESPOND TO TWILIO IMMEDIATELY (before 15s timeout)
     const xmlResponse = new NextResponse(
