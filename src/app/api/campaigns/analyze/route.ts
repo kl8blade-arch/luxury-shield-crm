@@ -74,7 +74,7 @@ Responde en formato JSON:
     const aiResponse = await callAI({
       agentId: campaign.agent_id,
       feature: 'other',
-      model: 'claude-opus-4-6',
+      model: 'claude-haiku-4-5-20251001',
       messages: [
         {
           role: 'user',
