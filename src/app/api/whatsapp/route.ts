@@ -2,6 +2,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { waitUntil } from '@vercel/functions'
 import { createClient } from '@supabase/supabase-js'
+
+// Give the whole webhook up to 60s: Claude call (~4s) + Twilio outbound +
+// non-blocking side effects (battle card, metadata, voice) all need to fit.
+// Vercel Pro allows up to 300s; 60 is a comfortable buffer.
+export const maxDuration = 60
 import { loadSophiaContext, buildClaudeMessages } from '@/lib/sophia-context'
 import { getRelevantKnowledge } from '@/lib/sophia-knowledge'
 import { isMedicalAppointmentRequest, handleSophiaCitaIntent } from '@/lib/sophiacita'
@@ -1863,11 +1868,12 @@ Escribe el comando o dime que necesitas 👇`
 
     // Token consumption already handled by callAI() in token-tracker
 
-    // Human-like typing delay before sending
+    // Human-like typing delay before sending. Capped at 3s so we never bump
+    // the 60s function budget even with slow Claude + non-blocking tail work.
+    // Prior tiered scaling (3-9s by length) caused 10s timeouts on long replies.
     const len = cleanResponse.length
-    const [min, max] = len < 100 ? [3, 5] : len < 200 ? [5, 7] : [7, 9]
-    const delay = Math.floor(Math.random() * (max - min + 1)) + min
-    console.log(`[Sophia] Typing delay: ${delay}s for ${len} chars`)
+    const delay = 1 + Math.floor(Math.random() * 3) // 1-3s
+    console.log(`[Sophia] Typing delay: ${delay}s for ${len} chars (capped)`)
     await new Promise(resolve => setTimeout(resolve, delay * 1000))
 
     // Send response via WhatsApp
